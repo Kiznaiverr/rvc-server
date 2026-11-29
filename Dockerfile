@@ -18,7 +18,10 @@ RUN pip install --upgrade pip && \
     pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ && \
+    pip install -r requirements.txt && \
+    apt-get purge -y --auto-remove gcc g++ && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY app ./app
 
