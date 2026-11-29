@@ -18,6 +18,7 @@ RMVPE_URL = os.getenv(
 MAX_AUDIO_SECONDS = int(os.getenv("MAX_AUDIO_SECONDS", "30"))
 JOB_TTL_SECONDS = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 CPU_THREADS = int(os.getenv("CPU_THREADS", "0"))
+API_KEY = os.getenv("API_KEY", "").strip()
 
 
 def ensure_directories() -> None:

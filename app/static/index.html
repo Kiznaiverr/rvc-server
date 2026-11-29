@@ -1,167 +1,434 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RVC CPU Server</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>RVC Server</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
   <style>
-    body { background-color: #0b0f19; color: #e2e8f0; }
-    input[type="range"] { accent-color: #6366f1; }
+    :root {
+      --bg: #111113;
+      --surface: #18181b;
+      --surface-2: #1f1f23;
+      --border: #27272a;
+      --border-strong: #3f3f46;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --accent: #e4e4e7;
+      --accent-fg: #111113;
+      --ok: #4ade80;
+      --err: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 28px 16px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .telemetry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .telemetry span b {
+      color: var(--text);
+      font-weight: 500;
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--dim);
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .tab {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-bottom: -1px;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      color: var(--text);
+      border-bottom-color: var(--text);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .field-head .val {
+      font-family: var(--mono);
+      color: var(--text);
+    }
+
+    input[type="text"],
+    input[type="url"],
+    select {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 9px 11px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    input[type="text"]:focus,
+    input[type="url"]:focus,
+    select:focus {
+      border-color: var(--border-strong);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--text);
+      cursor: pointer;
+      margin: 2px 0;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 560px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .row { display: flex; gap: 8px; align-items: center; }
+
+    .btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--border-strong); background: #27272c; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .btn.primary:hover:not(:disabled) { background: #ffffff; }
+    .btn.danger { color: var(--err); }
+    .btn.sm { padding: 4px 9px; font-size: 12px; }
+
+    .audio-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .file-pick {
+      flex: 1;
+      min-width: 220px;
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .file-pick:hover { border-color: var(--muted); color: var(--text); }
+    .file-pick input { display: none; }
+
+    audio {
+      width: 100%;
+      height: 36px;
+      border-radius: 6px;
+    }
+
+    .box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+    }
+    .status-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+    .progress-track {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--text);
+      width: 0%;
+      transition: width 0.2s ease;
+    }
+
+    .model-list {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+    .model-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .model-item:last-child { border-bottom: none; }
+    .model-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+    }
+    .model-meta {
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--dim);
+    }
+    .empty {
+      padding: 18px 12px;
+      text-align: center;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .hidden { display: none !important; }
   </style>
 </head>
-<body class="min-h-screen antialiased">
-  <div class="max-w-5xl mx-auto px-4 py-8 space-y-6">
-    <!-- Header -->
-    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-5">
-      <div>
-        <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold">RVC</span>
-          RVC CPU Inference Server
-        </h1>
-        <p class="text-sm text-slate-400 mt-1">Lightweight CPU-only voice conversion &amp; URL model manager</p>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="head-row">
+        <h1>RVC CPU Server</h1>
+        <div class="telemetry" id="telemetry">
+          <button id="apiKeyBtn" type="button" class="btn sm hidden" onclick="promptApiKey()"><i class="fa-solid fa-key"></i> API Key</button>
+          <span><i class="dot" id="statusDot"></i><b id="statusText">connecting</b></span>
+        </div>
       </div>
-      <div id="healthBadge" class="flex flex-wrap items-center gap-2 text-xs">
-        <span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Checking server...</span>
+      <div class="telemetry" id="resourceBar">
+        <span>CPU <b id="resCpu">-</b></span>
+        <span>RAM <b id="resRam">-</b></span>
+        <span>Proc <b id="resRss">-</b></span>
+        <span>HuBERT <b id="resHubert">-</b></span>
+        <span>Cached <b id="resModel">-</b></span>
       </div>
     </header>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <!-- Left: Voice Conversion -->
-      <section class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
-        <h2 class="text-lg font-semibold text-white">Voice Conversion</h2>
+    <nav class="tabs">
+      <button class="tab active" data-tab="convert"><i class="fa-solid fa-sliders fa-fw"></i> Convert</button>
+      <button class="tab" data-tab="models"><i class="fa-solid fa-cubes fa-fw"></i> Models <span id="modelCount" style="color:var(--dim)">(0)</span></button>
+    </nav>
 
-        <!-- Audio Input -->
-        <div class="space-y-3">
-          <label class="block text-sm font-medium text-slate-300">1. Input Audio (3–10s recommended)</label>
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="flex-1 min-w-[200px] cursor-pointer flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-dashed border-slate-700 hover:border-indigo-500 bg-slate-950/60 transition text-sm text-slate-300">
-              <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-              <span id="fileLabel">Choose audio file (.wav, .mp3, .ogg)</span>
-              <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
-            </label>
+    <!-- CONVERT PANEL -->
+    <section id="panel-convert" class="panel active stack">
+      <div class="field">
+        <div class="field-head"><span>Input Audio (3–10s)</span></div>
+        <div class="audio-bar">
+          <label class="file-pick">
+            <i class="fa-regular fa-file-audio" style="margin-right:8px;"></i>
+            <span id="fileLabel">Select audio file (.wav, .mp3, .ogg, .m4a)</span>
+            <input id="audioFileInput" type="file" accept="audio/*" />
+          </label>
+          <button id="recordBtn" type="button" class="btn"><i class="fa-solid fa-microphone"></i> Record Mic</button>
+        </div>
+        <audio id="inputPreview" controls class="hidden"></audio>
+      </div>
 
-            <button id="recordBtn" type="button" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-medium text-slate-200 flex items-center gap-2 transition">
-              <span id="recordDot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-              <span id="recordBtnText">Record Mic</span>
-            </button>
+      <div class="field">
+        <div class="field-head"><span>Voice Model</span></div>
+        <select id="modelSelect">
+          <option value="">No models installed</option>
+        </select>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <div class="field-head">
+            <span>Pitch Shift</span>
+            <span class="val" id="pitchVal">0</span>
           </div>
-          <audio id="inputPreview" controls class="w-full hidden h-10"></audio>
+          <input id="pitchInput" type="range" min="-12" max="12" step="1" value="0" />
+          <div class="row">
+            <button type="button" class="btn sm" onclick="setPitch(-12)">-12</button>
+            <button type="button" class="btn sm" onclick="setPitch(0)">0</button>
+            <button type="button" class="btn sm" onclick="setPitch(12)">+12</button>
+          </div>
         </div>
 
-        <!-- Model Select -->
-        <div class="space-y-2">
-          <label for="modelSelect" class="block text-sm font-medium text-slate-300">2. Voice Model</label>
-          <select id="modelSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
-            <option value="">No models installed</option>
+        <div class="field">
+          <div class="field-head"><span>F0 Method</span></div>
+          <select id="f0Select">
+            <option value="rmvpe" selected>rmvpe (best quality)</option>
+            <option value="pm">pm (fastest CPU)</option>
+            <option value="dio">dio</option>
+            <option value="harvest">harvest (slow)</option>
           </select>
         </div>
 
-        <!-- Parameters -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-          <div class="space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-slate-300 font-medium">Pitch Shift (Semitones)</span>
-              <span id="pitchVal" class="text-indigo-400 font-semibold">0</span>
-            </div>
-            <input id="pitchInput" type="range" min="-12" max="12" step="1" value="0" class="w-full" />
-            <div class="flex gap-1.5 pt-0.5">
-              <button type="button" onclick="setPitch(-12)" class="px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300">-12</button>
-              <button type="button" onclick="setPitch(0)" class="px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300">0</button>
-              <button type="button" onclick="setPitch(12)" class="px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300">+12</button>
-            </div>
+        <div class="field">
+          <div class="field-head">
+            <span>Index Rate</span>
+            <span class="val" id="indexVal">0.75</span>
           </div>
-
-          <div class="space-y-1.5">
-            <label for="f0Select" class="block text-xs text-slate-300 font-medium">Pitch Extraction (F0 Method)</label>
-            <select id="f0Select" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
-              <option value="rmvpe" selected>rmvpe (Best Quality)</option>
-              <option value="pm">pm (Fastest on CPU)</option>
-              <option value="dio">dio (Light)</option>
-              <option value="harvest">harvest (Slow on CPU)</option>
-            </select>
-          </div>
-
-          <div class="space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-slate-300 font-medium">Index Rate</span>
-              <span id="indexVal" class="text-indigo-400 font-semibold">0.75</span>
-            </div>
-            <input id="indexInput" type="range" min="0" max="1" step="0.05" value="0.75" class="w-full" />
-          </div>
-
-          <div class="space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-slate-300 font-medium">Protect Consonants</span>
-              <span id="protectVal" class="text-indigo-400 font-semibold">0.33</span>
-            </div>
-            <input id="protectInput" type="range" min="0" max="0.5" step="0.01" value="0.33" class="w-full" />
-          </div>
+          <input id="indexInput" type="range" min="0" max="1" step="0.05" value="0.75" />
         </div>
 
-        <button id="convertBtn" type="button" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-white transition shadow-lg shadow-indigo-600/20">
-          Convert Voice
-        </button>
-
-        <!-- Conversion Status & Output -->
-        <div id="convertStatusBox" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
-          <div class="flex items-center justify-between text-sm">
-            <span id="convertStatusText" class="text-slate-300">Queued...</span>
-            <span id="convertElapsed" class="text-xs text-slate-400"></span>
+        <div class="field">
+          <div class="field-head">
+            <span>Protect Consonants</span>
+            <span class="val" id="protectVal">0.33</span>
           </div>
-          <div id="outputArea" class="hidden space-y-3 pt-1">
-            <audio id="outputAudio" controls class="w-full h-10"></audio>
-            <a id="downloadLink" href="#" download class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition">
-              Download WAV
-            </a>
-          </div>
+          <input id="protectInput" type="range" min="0" max="0.5" step="0.01" value="0.33" />
         </div>
-      </section>
+      </div>
 
-      <!-- Right: Model Manager -->
-      <section class="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
-        <h2 class="text-lg font-semibold text-white">Model Manager</h2>
+      <button id="convertBtn" type="button" class="btn primary" style="width:100%; padding:10px;">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Convert
+      </button>
 
-        <!-- Import via URL -->
-        <form id="importForm" class="space-y-3">
+      <div id="convertStatusBox" class="box stack hidden" style="gap:10px;">
+        <div class="status-line">
+          <span id="convertStatusText">Queued...</span>
+          <span id="convertElapsed"></span>
+        </div>
+        <div id="outputArea" class="stack hidden" style="gap:10px;">
+          <audio id="outputAudio" controls></audio>
           <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1">Import Model from URL (.zip or .pth)</label>
-            <input id="importUrl" type="url" required placeholder="https://huggingface.co/.../model.zip?download=true" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
-          </div>
-          <div class="flex gap-2">
-            <input id="importName" type="text" placeholder="Model name (optional)" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
-            <button id="importBtn" type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-semibold text-white transition">
-              Import
-            </button>
-          </div>
-        </form>
-
-        <!-- Import Progress -->
-        <div id="importProgressBox" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2">
-          <div class="flex justify-between text-xs">
-            <span id="importProgressMsg" class="text-slate-300">Starting...</span>
-            <span id="importProgressPct" class="text-indigo-400 font-semibold">0%</span>
-          </div>
-          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-            <div id="importProgressBar" class="h-full bg-indigo-500 transition-all duration-300" style="width: 0%"></div>
+            <a id="downloadLink" href="#" download class="btn"><i class="fa-solid fa-download"></i> Download WAV</a>
           </div>
         </div>
+      </div>
+    </section>
 
-        <!-- Installed Models -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Installed Models</h3>
-            <button type="button" onclick="loadModels()" class="text-xs text-indigo-400 hover:text-indigo-300">Refresh</button>
-          </div>
-          <div id="modelsList" class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-            <p class="text-sm text-slate-500">Loading...</p>
-          </div>
+    <!-- MODELS PANEL -->
+    <section id="panel-models" class="panel stack">
+      <form id="importForm" class="stack" style="gap:10px;">
+        <div class="field">
+          <div class="field-head"><span>Import Model via URL (.zip or .pth)</span></div>
+          <input id="importUrl" type="url" required placeholder="https://huggingface.co/.../resolve/main/model.zip?download=true" />
         </div>
-      </section>
-    </div>
+        <div class="row">
+          <input id="importName" type="text" placeholder="Custom name (optional)" />
+          <button id="importBtn" type="submit" class="btn primary"><i class="fa-solid fa-cloud-arrow-down"></i> Import</button>
+        </div>
+      </form>
+
+      <div id="importProgressBox" class="box hidden">
+        <div class="status-line">
+          <span id="importProgressMsg">Starting...</span>
+          <span id="importProgressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="importProgressBar" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <span>Installed Models</span>
+          <button type="button" onclick="loadModels()" class="btn sm"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
+        </div>
+        <div id="modelsList" class="model-list">
+          <div class="empty">Loading...</div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script>
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
     let selectedAudioBlob = null;
     let selectedAudioName = "recording.webm";
     let mediaRecorder = null;
@@ -173,8 +440,6 @@
     const fileLabel = document.getElementById("fileLabel");
     const inputPreview = document.getElementById("inputPreview");
     const recordBtn = document.getElementById("recordBtn");
-    const recordBtnText = document.getElementById("recordBtnText");
-    const recordDot = document.getElementById("recordDot");
     const modelSelect = document.getElementById("modelSelect");
     const pitchInput = document.getElementById("pitchInput");
     const pitchVal = document.getElementById("pitchVal");
@@ -183,6 +448,27 @@
     const protectInput = document.getElementById("protectInput");
     const protectVal = document.getElementById("protectVal");
     const convertBtn = document.getElementById("convertBtn");
+    let apiKey = localStorage.getItem("rvc_api_key") || "";
+
+    function promptApiKey() {
+      const val = prompt("Enter API Key:", apiKey);
+      if (val !== null) {
+        apiKey = val.trim();
+        localStorage.setItem("rvc_api_key", apiKey);
+        loadModels();
+      }
+    }
+
+    async function apiFetch(url, options = {}) {
+      const headers = new Headers(options.headers || {});
+      if (apiKey) headers.set("X-API-Key", apiKey);
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401) {
+        document.getElementById("apiKeyBtn").classList.remove("hidden");
+        throw new Error("Unauthorized: click 'API Key' in the header and enter a valid key.");
+      }
+      return res;
+    }
 
     function setPitch(v) {
       pitchInput.value = v;
@@ -222,73 +508,87 @@
           fileLabel.textContent = `Mic recording (${recordSeconds}s)`;
           inputPreview.src = URL.createObjectURL(blob);
           inputPreview.classList.remove("hidden");
-          recordBtnText.textContent = "Record Mic";
-          recordDot.classList.remove("animate-ping");
+          recordBtn.innerHTML = '<i class="fa-solid fa-microphone"></i> Record Mic';
         };
         mediaRecorder.start();
         recordSeconds = 0;
-        recordDot.classList.add("animate-ping");
-        recordBtnText.textContent = "Stop (0s)";
+        recordBtn.innerHTML = '<i class="fa-solid fa-stop" style="color:var(--err);"></i> Stop (0s)';
         recordTimer = setInterval(() => {
           recordSeconds++;
-          recordBtnText.textContent = `Stop (${recordSeconds}s)`;
+          recordBtn.innerHTML = `<i class="fa-solid fa-stop" style="color:var(--err);"></i> Stop (${recordSeconds}s)`;
           if (recordSeconds >= 15) mediaRecorder.stop();
         }, 1000);
       } catch (err) {
-        alert("Microphone access denied or unavailable: " + err.message);
+        alert("Mic error: " + err.message);
       }
     });
 
     async function loadHealth() {
+      if (document.hidden) return;
       try {
         const res = await fetch("/api/health");
-        const data = await res.json();
-        const badge = document.getElementById("healthBadge");
-        badge.innerHTML = `
-          <span class="px-2.5 py-1 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-800">Online (${data.cpu_count || "?"} vCPU)</span>
-          <span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">HuBERT: ${data.hubert_loaded ? "Ready" : "Lazy"}</span>
-          ${data.loaded_model ? `<span class="px-2.5 py-1 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800">Cached: ${data.loaded_model}</span>` : ""}
-        `;
+        const d = await res.json();
+        document.getElementById("statusDot").className = "dot ok";
+        document.getElementById("statusText").textContent = "online";
+        document.getElementById("resCpu").textContent = `${d.cpu_percent}% (${d.cpu_count}c)`;
+        const ramUsedGb = (d.ram_used_mb / 1024).toFixed(2);
+        const ramTotalGb = (d.ram_total_mb / 1024).toFixed(1);
+        document.getElementById("resRam").textContent = `${ramUsedGb}/${ramTotalGb}G (${d.ram_percent}%)`;
+        document.getElementById("resRss").textContent = `${d.process_rss_mb}M`;
+        document.getElementById("resHubert").textContent = d.hubert_loaded ? "ready" : "idle";
+        document.getElementById("resModel").textContent = d.loaded_model || "none";
+        if (d.auth_required) {
+          document.getElementById("apiKeyBtn").classList.remove("hidden");
+        }
       } catch {
-        document.getElementById("healthBadge").innerHTML = `<span class="px-2.5 py-1 rounded-full bg-rose-950 text-rose-300 border border-rose-800">Offline</span>`;
+        document.getElementById("statusDot").className = "dot err";
+        document.getElementById("statusText").textContent = "offline";
       }
     }
 
     async function loadModels(selectName = null) {
-      const res = await fetch("/api/models");
-      const data = await res.json();
+      let data;
+      try {
+        const res = await apiFetch("/api/models");
+        data = await res.json();
+      } catch (err) {
+        modelSelect.innerHTML = `<option value="">${err.message}</option>`;
+        document.getElementById("modelsList").innerHTML = `<div class="empty">${err.message}</div>`;
+        return;
+      }
       const models = data.models || [];
       const prev = selectName || modelSelect.value;
 
+      document.getElementById("modelCount").textContent = `(${models.length})`;
+
       if (models.length === 0) {
-        modelSelect.innerHTML = `<option value="">No models installed — import one on the right</option>`;
-        document.getElementById("modelsList").innerHTML = `<p class="text-sm text-slate-500">No models yet. Paste a Hugging Face .zip URL above.</p>`;
+        modelSelect.innerHTML = `<option value="">No models installed</option>`;
+        document.getElementById("modelsList").innerHTML = `<div class="empty">No models installed yet.</div>`;
         return;
       }
 
-      modelSelect.innerHTML = models.map(m => `<option value="${m.name}">${m.name} (${m.pth_size_mb} MB${m.has_index ? " + index" : ""})</option>`).join("");
+      modelSelect.innerHTML = models.map(m =>
+        `<option value="${m.name}">${m.name} (${m.pth_size_mb} MB${m.has_index ? " + index" : ""})</option>`
+      ).join("");
+
       if (prev && models.some(m => m.name === prev)) {
         modelSelect.value = prev;
       }
 
       document.getElementById("modelsList").innerHTML = models.map(m => `
-        <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="font-medium text-sm text-white truncate">${m.name}</span>
-              ${m.loaded ? `<span class="px-1.5 py-0.5 text-[10px] rounded bg-indigo-950 text-indigo-300 border border-indigo-800">RAM</span>` : ""}
-              ${m.has_index ? `<span class="px-1.5 py-0.5 text-[10px] rounded bg-emerald-950 text-emerald-300 border border-emerald-800">.index</span>` : ""}
-            </div>
-            <p class="text-xs text-slate-500 truncate">${m.pth_size_mb} MB${m.has_index ? ` + ${m.index_size_mb} MB index` : ""}</p>
+        <div class="model-item">
+          <div>
+            <div class="model-name">${m.name}${m.loaded ? " · cached" : ""}</div>
+            <div class="model-meta">${m.pth_size_mb} MB .pth${m.has_index ? ` · ${m.index_size_mb} MB .index` : ""}</div>
           </div>
-          <button onclick="deleteModel('${m.name}')" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 text-xs border border-rose-900/60 transition">Delete</button>
+          <button onclick="deleteModel('${m.name}')" class="btn sm danger"><i class="fa-regular fa-trash-can"></i> Delete</button>
         </div>
       `).join("");
     }
 
     async function deleteModel(name) {
       if (!confirm(`Delete model '${name}'?`)) return;
-      await fetch(`/api/models/${encodeURIComponent(name)}`, { method: "DELETE" });
+      await apiFetch(`/api/models/${encodeURIComponent(name)}`, { method: "DELETE" });
       await loadModels();
       await loadHealth();
     }
@@ -305,12 +605,12 @@
 
       btn.disabled = true;
       box.classList.remove("hidden");
-      msg.textContent = "Starting import...";
+      msg.textContent = "Starting...";
       pct.textContent = "0%";
       bar.style.width = "0%";
 
       try {
-        const res = await fetch("/api/models/import", {
+        const res = await apiFetch("/api/models/import", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url, name })
@@ -319,7 +619,7 @@
         if (!res.ok) throw new Error(job.detail || "Import failed");
 
         const poll = setInterval(async () => {
-          const r = await fetch(`/api/models/import/${job.job_id}`);
+          const r = await apiFetch(`/api/models/import/${job.job_id}`);
           const state = await r.json();
           msg.textContent = state.message || state.status;
           pct.textContent = `${state.progress || 0}%`;
@@ -343,9 +643,9 @@
     });
 
     convertBtn.addEventListener("click", async () => {
-      if (!selectedAudioBlob) return alert("Please upload or record an audio clip first.");
+      if (!selectedAudioBlob) return alert("Select or record an audio clip first.");
       const modelName = modelSelect.value;
-      if (!modelName) return alert("Please import/select a voice model first.");
+      if (!modelName) return alert("Import a model in the Models tab first.");
 
       const box = document.getElementById("convertStatusBox");
       const statusText = document.getElementById("convertStatusText");
@@ -357,7 +657,7 @@
       convertBtn.disabled = true;
       box.classList.remove("hidden");
       outputArea.classList.add("hidden");
-      statusText.textContent = "Uploading audio & queuing job...";
+      statusText.textContent = "Uploading & queuing...";
       elapsedEl.textContent = "";
 
       const formData = new FormData();
@@ -369,12 +669,12 @@
       formData.append("protect", protectInput.value);
 
       try {
-        const res = await fetch("/api/convert", { method: "POST", body: formData });
+        const res = await apiFetch("/api/convert", { method: "POST", body: formData });
         const job = await res.json();
-        if (!res.ok) throw new Error(job.detail || "Failed to start conversion");
+        if (!res.ok) throw new Error(job.detail || "Conversion failed");
 
         const poll = setInterval(async () => {
-          const r = await fetch(`/api/jobs/${job.job_id}`);
+          const r = await apiFetch(`/api/jobs/${job.job_id}`);
           const state = await r.json();
           statusText.textContent = state.message || state.status;
           if (state.elapsed_sec) elapsedEl.textContent = `${state.elapsed_sec}s`;
@@ -382,7 +682,8 @@
           if (state.status === "done") {
             clearInterval(poll);
             convertBtn.disabled = false;
-            const audioUrl = `/api/jobs/${job.job_id}/audio?t=${Date.now()}`;
+            const keyParam = apiKey ? `&api_key=${encodeURIComponent(apiKey)}` : "";
+            const audioUrl = `/api/jobs/${job.job_id}/audio?t=${Date.now()}${keyParam}`;
             outputAudio.src = audioUrl;
             downloadLink.href = audioUrl;
             downloadLink.download = `${modelName}_${job.job_id}.wav`;
@@ -402,7 +703,8 @@
 
     loadHealth();
     loadModels();
-    setInterval(loadHealth, 15000);
+    setInterval(loadHealth, 3000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) loadHealth(); });
   </script>
 </body>
 </html>

@@ -1,15 +1,17 @@
 import logging
 import os
+import secrets
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import psutil
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from app.config import MAX_AUDIO_SECONDS, ensure_directories
+from app.config import API_KEY, MAX_AUDIO_SECONDS, ensure_directories
 from app.job_manager import get_job, get_job_output_path, submit_conversion
 from app.model_manager import delete_model, get_import_job, list_models, start_import_from_url
 from app.rvc_engine import rvc_engine
@@ -19,6 +21,15 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("rvc.api")
+
+
+class _HealthAccessFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        return "/api/health" not in msg
+
+
+logging.getLogger("uvicorn.access").addFilter(_HealthAccessFilter())
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -40,6 +51,17 @@ def _background_warmup():
 app = FastAPI(title="RVC CPU Server", version="1.0.0", lifespan=lifespan)
 
 
+def verify_api_key(
+    x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+    api_key: Optional[str] = Query(default=None),
+):
+    if not API_KEY:
+        return
+    provided = x_api_key or api_key or ""
+    if not secrets.compare_digest(provided, API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
+
+
 class ImportModelRequest(BaseModel):
     url: str
     name: Optional[str] = None
@@ -55,23 +77,31 @@ async def index():
 
 @app.get("/api/health")
 async def health():
+    vm = psutil.virtual_memory()
+    proc_rss = psutil.Process(os.getpid()).memory_info().rss
     return {
         "status": "ok",
         "device": "cpu",
         "cpu_count": os.cpu_count(),
+        "cpu_percent": round(psutil.cpu_percent(interval=None), 1),
+        "ram_used_mb": round(vm.used / (1024 * 1024)),
+        "ram_total_mb": round(vm.total / (1024 * 1024)),
+        "ram_percent": round(vm.percent, 1),
+        "process_rss_mb": round(proc_rss / (1024 * 1024)),
         "hubert_loaded": rvc_engine.hubert_model is not None,
         "rmvpe_loaded": rvc_engine.rmvpe_model is not None,
         "loaded_model": rvc_engine.current_model_name,
         "max_audio_seconds": MAX_AUDIO_SECONDS,
+        "auth_required": bool(API_KEY),
     }
 
 
-@app.get("/api/models")
+@app.get("/api/models", dependencies=[Depends(verify_api_key)])
 async def api_list_models():
     return {"models": list_models()}
 
 
-@app.post("/api/models/import")
+@app.post("/api/models/import", dependencies=[Depends(verify_api_key)])
 async def api_import_model(req: ImportModelRequest):
     try:
         job = start_import_from_url(req.url.strip(), req.name)
@@ -80,7 +110,7 @@ async def api_import_model(req: ImportModelRequest):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@app.get("/api/models/import/{job_id}")
+@app.get("/api/models/import/{job_id}", dependencies=[Depends(verify_api_key)])
 async def api_import_status(job_id: str):
     job = get_import_job(job_id)
     if not job:
@@ -88,7 +118,7 @@ async def api_import_status(job_id: str):
     return job
 
 
-@app.delete("/api/models/{name}")
+@app.delete("/api/models/{name}", dependencies=[Depends(verify_api_key)])
 async def api_delete_model(name: str):
     try:
         delete_model(name)
@@ -97,7 +127,7 @@ async def api_delete_model(name: str):
         raise HTTPException(status_code=404, detail=str(exc))
 
 
-@app.post("/api/convert")
+@app.post("/api/convert", dependencies=[Depends(verify_api_key)])
 async def api_convert(
     audio: UploadFile = File(...),
     model_name: str = Form(...),
@@ -134,7 +164,7 @@ async def api_convert(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
-@app.get("/api/jobs/{job_id}")
+@app.get("/api/jobs/{job_id}", dependencies=[Depends(verify_api_key)])
 async def api_job_status(job_id: str):
     job = get_job(job_id)
     if not job:
@@ -142,7 +172,7 @@ async def api_job_status(job_id: str):
     return job
 
 
-@app.get("/api/jobs/{job_id}/audio")
+@app.get("/api/jobs/{job_id}/audio", dependencies=[Depends(verify_api_key)])
 async def api_job_audio(job_id: str):
     out_path = get_job_output_path(job_id)
     if not out_path:

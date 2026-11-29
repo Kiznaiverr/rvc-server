@@ -12,6 +12,7 @@ services:
       - MAX_AUDIO_SECONDS=30
       - JOB_TTL_SECONDS=3600
       - CPU_THREADS=0
+      - API_KEY=${API_KEY:-}
     volumes:
       - ./data/models:/data/models
       - ./data/assets:/data/assets
