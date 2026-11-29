@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Environment & local data
+.env
+data/
+models/
+assets/
+jobs/
+
+# Audio & model artifacts
+*.wav
+*.mp3
+*.ogg
+*.webm
+*.m4a
+*.pth
+*.index
+*.zip
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

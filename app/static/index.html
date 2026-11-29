@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RVC CPU Server</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #0b0f19; color: #e2e8f0; }
+    input[type="range"] { accent-color: #6366f1; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div class="max-w-5xl mx-auto px-4 py-8 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-5">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold">RVC</span>
+          RVC CPU Inference Server
+        </h1>
+        <p class="text-sm text-slate-400 mt-1">Lightweight CPU-only voice conversion &amp; URL model manager</p>
+      </div>
+      <div id="healthBadge" class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Checking server...</span>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left: Voice Conversion -->
+      <section class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
+        <h2 class="text-lg font-semibold text-white">Voice Conversion</h2>
+
+        <!-- Audio Input -->
+        <div class="space-y-3">
+          <label class="block text-sm font-medium text-slate-300">1. Input Audio (3–10s recommended)</label>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex-1 min-w-[200px] cursor-pointer flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-dashed border-slate-700 hover:border-indigo-500 bg-slate-950/60 transition text-sm text-slate-300">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+              <span id="fileLabel">Choose audio file (.wav, .mp3, .ogg)</span>
+              <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+            </label>
+
+            <button id="recordBtn" type="button" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-medium text-slate-200 flex items-center gap-2 transition">
+              <span id="recordDot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+              <span id="recordBtnText">Record Mic</span>
+            </button>
+          </div>
+          <audio id="inputPreview" controls class="w-full hidden h-10"></audio>
+        </div>
+
+        <!-- Model Select -->
+        <div class="space-y-2">
+          <label for="modelSelect" class="block text-sm font-medium text-slate-300">2. Voice Model</label>
+          <select id="modelSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+            <option value="">No models installed</option>
+          </select>
+        </div>
+
+        <!-- Parameters -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300 font-medium">Pitch Shift (Semitones)</span>
+              <span id="pitchVal" class="text-indigo-400 font-semibold">0</span>
+            </div>
+            <input id="pitchInput" type="range" min="-12" max="12" step="1" value="0" class="w-full" />
+            <div class="flex gap-1.5 pt-0.5">
+              <button type="button" onclick="setPitch(-12)" class="px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300">-12</button>
+              <button type="button" onclick="setPitch(0)" class="px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300">0</button>
+              <button type="button" onclick="setPitch(12)" class="px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300">+12</button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="f0Select" class="block text-xs text-slate-300 font-medium">Pitch Extraction (F0 Method)</label>
+            <select id="f0Select" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+              <option value="rmvpe" selected>rmvpe (Best Quality)</option>
+              <option value="pm">pm (Fastest on CPU)</option>
+              <option value="dio">dio (Light)</option>
+              <option value="harvest">harvest (Slow on CPU)</option>
+            </select>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300 font-medium">Index Rate</span>
+              <span id="indexVal" class="text-indigo-400 font-semibold">0.75</span>
+            </div>
+            <input id="indexInput" type="range" min="0" max="1" step="0.05" value="0.75" class="w-full" />
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300 font-medium">Protect Consonants</span>
+              <span id="protectVal" class="text-indigo-400 font-semibold">0.33</span>
+            </div>
+            <input id="protectInput" type="range" min="0" max="0.5" step="0.01" value="0.33" class="w-full" />
+          </div>
+        </div>
+
+        <button id="convertBtn" type="button" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-white transition shadow-lg shadow-indigo-600/20">
+          Convert Voice
+        </button>
+
+        <!-- Conversion Status & Output -->
+        <div id="convertStatusBox" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3">
+          <div class="flex items-center justify-between text-sm">
+            <span id="convertStatusText" class="text-slate-300">Queued...</span>
+            <span id="convertElapsed" class="text-xs text-slate-400"></span>
+          </div>
+          <div id="outputArea" class="hidden space-y-3 pt-1">
+            <audio id="outputAudio" controls class="w-full h-10"></audio>
+            <a id="downloadLink" href="#" download class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition">
+              Download WAV
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Model Manager -->
+      <section class="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
+        <h2 class="text-lg font-semibold text-white">Model Manager</h2>
+
+        <!-- Import via URL -->
+        <form id="importForm" class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Import Model from URL (.zip or .pth)</label>
+            <input id="importUrl" type="url" required placeholder="https://huggingface.co/.../model.zip?download=true" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div class="flex gap-2">
+            <input id="importName" type="text" placeholder="Model name (optional)" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+            <button id="importBtn" type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-semibold text-white transition">
+              Import
+            </button>
+          </div>
+        </form>
+
+        <!-- Import Progress -->
+        <div id="importProgressBox" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2">
+          <div class="flex justify-between text-xs">
+            <span id="importProgressMsg" class="text-slate-300">Starting...</span>
+            <span id="importProgressPct" class="text-indigo-400 font-semibold">0%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="importProgressBar" class="h-full bg-indigo-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Installed Models -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Installed Models</h3>
+            <button type="button" onclick="loadModels()" class="text-xs text-indigo-400 hover:text-indigo-300">Refresh</button>
+          </div>
+          <div id="modelsList" class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+            <p class="text-sm text-slate-500">Loading...</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    let selectedAudioBlob = null;
+    let selectedAudioName = "recording.webm";
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recordTimer = null;
+    let recordSeconds = 0;
+
+    const audioFileInput = document.getElementById("audioFileInput");
+    const fileLabel = document.getElementById("fileLabel");
+    const inputPreview = document.getElementById("inputPreview");
+    const recordBtn = document.getElementById("recordBtn");
+    const recordBtnText = document.getElementById("recordBtnText");
+    const recordDot = document.getElementById("recordDot");
+    const modelSelect = document.getElementById("modelSelect");
+    const pitchInput = document.getElementById("pitchInput");
+    const pitchVal = document.getElementById("pitchVal");
+    const indexInput = document.getElementById("indexInput");
+    const indexVal = document.getElementById("indexVal");
+    const protectInput = document.getElementById("protectInput");
+    const protectVal = document.getElementById("protectVal");
+    const convertBtn = document.getElementById("convertBtn");
+
+    function setPitch(v) {
+      pitchInput.value = v;
+      pitchVal.textContent = v;
+    }
+
+    pitchInput.addEventListener("input", () => pitchVal.textContent = pitchInput.value);
+    indexInput.addEventListener("input", () => indexVal.textContent = indexInput.value);
+    protectInput.addEventListener("input", () => protectVal.textContent = protectInput.value);
+
+    audioFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      selectedAudioBlob = file;
+      selectedAudioName = file.name;
+      fileLabel.textContent = file.name;
+      inputPreview.src = URL.createObjectURL(file);
+      inputPreview.classList.remove("hidden");
+    });
+
+    recordBtn.addEventListener("click", async () => {
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          clearInterval(recordTimer);
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          selectedAudioBlob = blob;
+          selectedAudioName = "mic_recording.webm";
+          fileLabel.textContent = `Mic recording (${recordSeconds}s)`;
+          inputPreview.src = URL.createObjectURL(blob);
+          inputPreview.classList.remove("hidden");
+          recordBtnText.textContent = "Record Mic";
+          recordDot.classList.remove("animate-ping");
+        };
+        mediaRecorder.start();
+        recordSeconds = 0;
+        recordDot.classList.add("animate-ping");
+        recordBtnText.textContent = "Stop (0s)";
+        recordTimer = setInterval(() => {
+          recordSeconds++;
+          recordBtnText.textContent = `Stop (${recordSeconds}s)`;
+          if (recordSeconds >= 15) mediaRecorder.stop();
+        }, 1000);
+      } catch (err) {
+        alert("Microphone access denied or unavailable: " + err.message);
+      }
+    });
+
+    async function loadHealth() {
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        const badge = document.getElementById("healthBadge");
+        badge.innerHTML = `
+          <span class="px-2.5 py-1 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-800">Online (${data.cpu_count || "?"} vCPU)</span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">HuBERT: ${data.hubert_loaded ? "Ready" : "Lazy"}</span>
+          ${data.loaded_model ? `<span class="px-2.5 py-1 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800">Cached: ${data.loaded_model}</span>` : ""}
+        `;
+      } catch {
+        document.getElementById("healthBadge").innerHTML = `<span class="px-2.5 py-1 rounded-full bg-rose-950 text-rose-300 border border-rose-800">Offline</span>`;
+      }
+    }
+
+    async function loadModels(selectName = null) {
+      const res = await fetch("/api/models");
+      const data = await res.json();
+      const models = data.models || [];
+      const prev = selectName || modelSelect.value;
+
+      if (models.length === 0) {
+        modelSelect.innerHTML = `<option value="">No models installed — import one on the right</option>`;
+        document.getElementById("modelsList").innerHTML = `<p class="text-sm text-slate-500">No models yet. Paste a Hugging Face .zip URL above.</p>`;
+        return;
+      }
+
+      modelSelect.innerHTML = models.map(m => `<option value="${m.name}">${m.name} (${m.pth_size_mb} MB${m.has_index ? " + index" : ""})</option>`).join("");
+      if (prev && models.some(m => m.name === prev)) {
+        modelSelect.value = prev;
+      }
+
+      document.getElementById("modelsList").innerHTML = models.map(m => `
+        <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-medium text-sm text-white truncate">${m.name}</span>
+              ${m.loaded ? `<span class="px-1.5 py-0.5 text-[10px] rounded bg-indigo-950 text-indigo-300 border border-indigo-800">RAM</span>` : ""}
+              ${m.has_index ? `<span class="px-1.5 py-0.5 text-[10px] rounded bg-emerald-950 text-emerald-300 border border-emerald-800">.index</span>` : ""}
+            </div>
+            <p class="text-xs text-slate-500 truncate">${m.pth_size_mb} MB${m.has_index ? ` + ${m.index_size_mb} MB index` : ""}</p>
+          </div>
+          <button onclick="deleteModel('${m.name}')" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 text-xs border border-rose-900/60 transition">Delete</button>
+        </div>
+      `).join("");
+    }
+
+    async function deleteModel(name) {
+      if (!confirm(`Delete model '${name}'?`)) return;
+      await fetch(`/api/models/${encodeURIComponent(name)}`, { method: "DELETE" });
+      await loadModels();
+      await loadHealth();
+    }
+
+    document.getElementById("importForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const url = document.getElementById("importUrl").value.trim();
+      const name = document.getElementById("importName").value.trim() || null;
+      const btn = document.getElementById("importBtn");
+      const box = document.getElementById("importProgressBox");
+      const msg = document.getElementById("importProgressMsg");
+      const pct = document.getElementById("importProgressPct");
+      const bar = document.getElementById("importProgressBar");
+
+      btn.disabled = true;
+      box.classList.remove("hidden");
+      msg.textContent = "Starting import...";
+      pct.textContent = "0%";
+      bar.style.width = "0%";
+
+      try {
+        const res = await fetch("/api/models/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, name })
+        });
+        const job = await res.json();
+        if (!res.ok) throw new Error(job.detail || "Import failed");
+
+        const poll = setInterval(async () => {
+          const r = await fetch(`/api/models/import/${job.job_id}`);
+          const state = await r.json();
+          msg.textContent = state.message || state.status;
+          pct.textContent = `${state.progress || 0}%`;
+          bar.style.width = `${state.progress || 0}%`;
+
+          if (state.status === "ready") {
+            clearInterval(poll);
+            btn.disabled = false;
+            document.getElementById("importUrl").value = "";
+            document.getElementById("importName").value = "";
+            await loadModels(state.model_name);
+          } else if (state.status === "error") {
+            clearInterval(poll);
+            btn.disabled = false;
+          }
+        }, 1000);
+      } catch (err) {
+        msg.textContent = err.message;
+        btn.disabled = false;
+      }
+    });
+
+    convertBtn.addEventListener("click", async () => {
+      if (!selectedAudioBlob) return alert("Please upload or record an audio clip first.");
+      const modelName = modelSelect.value;
+      if (!modelName) return alert("Please import/select a voice model first.");
+
+      const box = document.getElementById("convertStatusBox");
+      const statusText = document.getElementById("convertStatusText");
+      const elapsedEl = document.getElementById("convertElapsed");
+      const outputArea = document.getElementById("outputArea");
+      const outputAudio = document.getElementById("outputAudio");
+      const downloadLink = document.getElementById("downloadLink");
+
+      convertBtn.disabled = true;
+      box.classList.remove("hidden");
+      outputArea.classList.add("hidden");
+      statusText.textContent = "Uploading audio & queuing job...";
+      elapsedEl.textContent = "";
+
+      const formData = new FormData();
+      formData.append("audio", selectedAudioBlob, selectedAudioName);
+      formData.append("model_name", modelName);
+      formData.append("pitch", pitchInput.value);
+      formData.append("f0_method", document.getElementById("f0Select").value);
+      formData.append("index_rate", indexInput.value);
+      formData.append("protect", protectInput.value);
+
+      try {
+        const res = await fetch("/api/convert", { method: "POST", body: formData });
+        const job = await res.json();
+        if (!res.ok) throw new Error(job.detail || "Failed to start conversion");
+
+        const poll = setInterval(async () => {
+          const r = await fetch(`/api/jobs/${job.job_id}`);
+          const state = await r.json();
+          statusText.textContent = state.message || state.status;
+          if (state.elapsed_sec) elapsedEl.textContent = `${state.elapsed_sec}s`;
+
+          if (state.status === "done") {
+            clearInterval(poll);
+            convertBtn.disabled = false;
+            const audioUrl = `/api/jobs/${job.job_id}/audio?t=${Date.now()}`;
+            outputAudio.src = audioUrl;
+            downloadLink.href = audioUrl;
+            downloadLink.download = `${modelName}_${job.job_id}.wav`;
+            outputArea.classList.remove("hidden");
+            await loadHealth();
+            await loadModels(modelName);
+          } else if (state.status === "error") {
+            clearInterval(poll);
+            convertBtn.disabled = false;
+          }
+        }, 1000);
+      } catch (err) {
+        statusText.textContent = "Error: " + err.message;
+        convertBtn.disabled = false;
+      }
+    });
+
+    loadHealth();
+    loadModels();
+    setInterval(loadHealth, 15000);
+  </script>
+</body>
+</html>
